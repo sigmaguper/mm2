@@ -462,6 +462,345 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
+
+-- Cosmetic wings and user-supplied animation playback (local character only)
+local animationsPage = createPage("Animations")
+label(animationsPage, "Animations & cosmetics", 21)
+label(animationsPage, "Your avatar only • cosmetic effects", 10, C.muted, 18)
+
+local wingEnabled = false
+local wingFlapping = false
+local wingColor = Color3.fromRGB(224, 232, 255)
+local wingMotors = {}
+local wingModel
+local flapToken = 0
+
+local function clearWings()
+    flapToken += 1
+    wingMotors = {}
+    if wingModel then
+        wingModel:Destroy()
+        wingModel = nil
+    end
+end
+
+local function makeWingPart(parent, name, size, cf, color, material)
+    local part = make("WedgePart", {
+        Name = name,
+        Size = size,
+        CFrame = cf,
+        Color = color,
+        Material = material or Enum.Material.Neon,
+        CanCollide = false,
+        CanTouch = false,
+        CanQuery = false,
+        Massless = true,
+        Anchored = false,
+        CastShadow = false
+    }, parent)
+    return part
+end
+
+local function createWings()
+    clearWings()
+    local character = player.Character
+    if not character then return false end
+    local torso = character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")
+    if not torso or not torso:IsA("BasePart") then return false end
+
+    wingModel = make("Model", {Name = "MM2_LocalCosmeticWings"}, character)
+
+    for _, sign in ipairs({-1, 1}) do
+        local base = make("Part", {
+            Name = sign == -1 and "LeftWingRoot" or "RightWingRoot",
+            Size = Vector3.new(0.22, 0.22, 0.22),
+            Transparency = 1,
+            CanCollide = false,
+            CanTouch = false,
+            CanQuery = false,
+            Massless = true,
+            Anchored = false,
+            CFrame = torso.CFrame
+        }, wingModel)
+
+        local motor = make("Motor6D", {
+            Name = sign == -1 and "LeftWingMotor" or "RightWingMotor",
+            Part0 = torso,
+            Part1 = base,
+            C0 = CFrame.new(sign * 0.72, 0.25, 0.52) * CFrame.Angles(0, math.rad(sign * 10), math.rad(sign * 12)),
+            C1 = CFrame.new()
+        }, torso)
+        table.insert(wingMotors, {motor = motor, sign = sign})
+
+        for featherIndex = 1, 5 do
+            local spread = featherIndex - 1
+            local feather = makeWingPart(
+                wingModel,
+                "Feather_" .. tostring(sign) .. "_" .. tostring(featherIndex),
+                Vector3.new(0.16, 0.55 + spread * 0.09, 0.13),
+                base.CFrame * CFrame.new(sign * (0.18 + spread * 0.16), 0.08 - spread * 0.055, 0.02),
+                wingColor,
+                Enum.Material.Neon
+            )
+            local weld = make("WeldConstraint", {
+                Part0 = base,
+                Part1 = feather
+            }, feather)
+        end
+    end
+    return true
+end
+
+local function setWings(enabled)
+    wingEnabled = enabled
+    if enabled then
+        if not createWings() then
+            wingEnabled = false
+            return false
+        end
+    else
+        clearWings()
+    end
+    return true
+end
+
+local function startWingFlap()
+    flapToken += 1
+    local thisToken = flapToken
+    task.spawn(function()
+        while wingFlapping and wingEnabled and thisToken == flapToken do
+            for _, item in ipairs(wingMotors) do
+                if item.motor.Parent then
+                    TweenService:Create(item.motor, TweenInfo.new(0.34, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+                        C0 = CFrame.new(item.sign * 0.72, 0.25, 0.52)
+                            * CFrame.Angles(0, math.rad(item.sign * 10), math.rad(item.sign * 48))
+                    }):Play()
+                end
+            end
+            task.wait(0.36)
+            for _, item in ipairs(wingMotors) do
+                if item.motor.Parent then
+                    TweenService:Create(item.motor, TweenInfo.new(0.34, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {
+                        C0 = CFrame.new(item.sign * 0.72, 0.25, 0.52)
+                            * CFrame.Angles(0, math.rad(item.sign * 10), math.rad(item.sign * 12))
+                    }):Play()
+                end
+            end
+            task.wait(0.36)
+        end
+    end)
+end
+
+local function makeActionButton(parent, text, xScale, width, callback)
+    local button = make("TextButton", {
+        Size = UDim2.new(xScale, width or 0, 0, 34),
+        BackgroundColor3 = C.panel2,
+        Text = text,
+        TextColor3 = C.text,
+        TextSize = 10,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = false
+    }, parent)
+    corner(button, 8)
+    outline(button, C.stroke, 0.45)
+    button.MouseButton1Click:Connect(callback)
+    return button
+end
+
+local wingCard = card(animationsPage, 148)
+padding(wingCard, 13)
+label(wingCard, "Wings", 13, C.text, 20)
+make("TextLabel", {
+    Position = UDim2.fromOffset(0, 21),
+    Size = UDim2.new(1, 0, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "Attach animated cosmetic wings to your own avatar.",
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Font = Enum.Font.Gotham,
+    TextSize = 9,
+    TextColor3 = C.muted
+}, wingCard)
+
+local wingStatus = make("TextLabel", {
+    Position = UDim2.fromOffset(0, 43),
+    Size = UDim2.new(1, 0, 0, 16),
+    BackgroundTransparency = 1,
+    Text = "Wings: OFF",
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Font = Enum.Font.GothamMedium,
+    TextSize = 9,
+    TextColor3 = C.muted
+}, wingCard)
+
+local wingToggle = makeActionButton(wingCard, "Enable wings", 0, 112, function()
+    if wingEnabled then
+        setWings(false)
+        wingStatus.Text = "Wings: OFF"
+        wingToggle.Text = "Enable wings"
+    else
+        local ok = setWings(true)
+        wingStatus.Text = ok and "Wings: ON" or "Wings: unavailable for this rig"
+        wingToggle.Text = ok and "Disable wings" or "Enable wings"
+    end
+end)
+wingToggle.Position = UDim2.new(0, 0, 0, 91)
+
+local flapToggle = makeActionButton(wingCard, "Start flapping", 0, 112, function()
+    if not wingEnabled then
+        wingStatus.Text = "Enable wings first"
+        return
+    end
+    wingFlapping = not wingFlapping
+    if wingFlapping then
+        startWingFlap()
+        flapToggle.Text = "Stop flapping"
+    else
+        flapToken += 1
+        flapToggle.Text = "Start flapping"
+    end
+end)
+flapToggle.Position = UDim2.new(0, 122, 0, 91)
+
+local colorCard = card(animationsPage, 91)
+padding(colorCard, 13)
+label(colorCard, "Wing color", 12, C.text, 19)
+local colorRow = make("Frame", {
+    Position = UDim2.fromOffset(0, 34),
+    Size = UDim2.new(1, 0, 0, 34),
+    BackgroundTransparency = 1
+}, colorCard)
+local colors = {
+    {name = "Ice", color = Color3.fromRGB(190, 225, 255)},
+    {name = "Violet", color = Color3.fromRGB(170, 120, 255)},
+    {name = "Rose", color = Color3.fromRGB(255, 135, 190)},
+    {name = "Gold", color = Color3.fromRGB(255, 211, 115)}
+}
+for index, preset in ipairs(colors) do
+    local button = make("TextButton", {
+        Size = UDim2.new(0.23, 0, 1, 0),
+        Position = UDim2.new((index - 1) * 0.255, 0, 0, 0),
+        BackgroundColor3 = preset.color,
+        Text = preset.name,
+        TextColor3 = Color3.fromRGB(20, 22, 30),
+        TextSize = 9,
+        Font = Enum.Font.GothamBold,
+        AutoButtonColor = true
+    }, colorRow)
+    corner(button, 8)
+    button.MouseButton1Click:Connect(function()
+        wingColor = preset.color
+        if wingEnabled then
+            local wasFlapping = wingFlapping
+            setWings(true)
+            if wasFlapping then startWingFlap() end
+        end
+    end)
+end
+
+local animCard = card(animationsPage, 172)
+padding(animCard, 13)
+label(animCard, "Play an animation", 13, C.text, 20)
+make("TextLabel", {
+    Position = UDim2.fromOffset(0, 22),
+    Size = UDim2.new(1, 0, 0, 18),
+    BackgroundTransparency = 1,
+    Text = "Paste a Roblox animation asset ID for your own character.",
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Font = Enum.Font.Gotham,
+    TextSize = 9,
+    TextColor3 = C.muted
+}, animCard)
+
+local animationInput = make("TextBox", {
+    Position = UDim2.fromOffset(0, 46),
+    Size = UDim2.new(1, 0, 0, 34),
+    BackgroundColor3 = C.panel2,
+    Text = "",
+    PlaceholderText = "Animation ID (digits only)",
+    PlaceholderColor3 = C.muted,
+    TextColor3 = C.text,
+    TextSize = 11,
+    Font = Enum.Font.Gotham,
+    ClearTextOnFocus = false
+}, animCard)
+corner(animationInput, 8)
+outline(animationInput, C.stroke, 0.4)
+
+local animationStatus = make("TextLabel", {
+    Position = UDim2.fromOffset(0, 84),
+    Size = UDim2.new(1, 0, 0, 17),
+    BackgroundTransparency = 1,
+    Text = "Status: waiting for an animation ID",
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Font = Enum.Font.Gotham,
+    TextSize = 9,
+    TextColor3 = C.muted
+}, animCard)
+
+local currentTrack
+local function stopCurrentAnimation()
+    if currentTrack then
+        pcall(function() currentTrack:Stop(0.2) end)
+        currentTrack = nil
+    end
+end
+
+local playButton = makeActionButton(animCard, "Play", 0.48, 0, function()
+    local id = animationInput.Text:match("%d+")
+    if not id then
+        animationStatus.Text = "Enter a numeric animation asset ID"
+        return
+    end
+    local character = player.Character
+    local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+    if not humanoid then
+        animationStatus.Text = "Character is not ready"
+        return
+    end
+    local animator = humanoid:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = make("Animator", {}, humanoid)
+    end
+    stopCurrentAnimation()
+    local animation = make("Animation", {
+        Name = "MM2CustomAnimation",
+        AnimationId = "rbxassetid://" .. id
+    })
+    local ok, result = pcall(function()
+        local track = animator:LoadAnimation(animation)
+        track.Priority = Enum.AnimationPriority.Action
+        track.Looped = true
+        track:Play(0.2)
+        return track
+    end)
+    animation:Destroy()
+    if ok then
+        currentTrack = result
+        animationStatus.Text = "Playing animation " .. id
+    else
+        animationStatus.Text = "Could not load: check ID and asset permissions"
+    end
+end)
+playButton.Position = UDim2.new(0, 0, 0, 119)
+
+local stopButton = makeActionButton(animCard, "Stop", 0.48, 0, function()
+    stopCurrentAnimation()
+    animationStatus.Text = "Animation stopped"
+end)
+stopButton.Position = UDim2.new(0.52, 0, 0, 119)
+
+player.CharacterAdded:Connect(function()
+    clearWings()
+    wingEnabled = false
+    wingFlapping = false
+    wingToggle.Text = "Enable wings"
+    flapToggle.Text = "Start flapping"
+    wingStatus.Text = "Wings: OFF"
+    stopCurrentAnimation()
+end)
+
+addNav("Animations", "✦", 5)
+
 -- Small entrance animation
 main.BackgroundTransparency = 1
 main.Position = main.Position + UDim2.fromOffset(0, 12)
