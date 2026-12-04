@@ -958,7 +958,8 @@ local addAnimationButton = makeActionButton(animCard, "Добавить в ка�
 end)
 addAnimationButton.Position = UDim2.new(0, 0, 0, 365)
 
-local loopButton = makeActionButton(animCard, "Повтор: ВКЛ", 0.32, 0, function()
+local loopButton
+loopButton = makeActionButton(animCard, "Повтор: ВКЛ", 0.32, 0, function()
     loopEnabled = not loopEnabled
     loopButton.Text = loopEnabled and "Повтор: ВКЛ" or "Повтор: ВЫКЛ"
     if currentTrack then currentTrack.Looped = loopEnabled end
