@@ -698,29 +698,44 @@ for index, preset in ipairs(colors) do
     end)
 end
 
-local animCard = card(animationsPage, 172)
+local animCard = card(animationsPage, 445)
 padding(animCard, 13)
-label(animCard, "Play an animation", 13, C.text, 20)
+label(animCard, "Каталог анимаций", 13, C.text, 20)
 make("TextLabel", {
     Position = UDim2.fromOffset(0, 22),
     Size = UDim2.new(1, 0, 0, 18),
     BackgroundTransparency = 1,
-    Text = "Paste a Roblox animation asset ID for your own character.",
+    Text = "Добавляй свои Animation ID и запускай их на своём персонаже.",
     TextXAlignment = Enum.TextXAlignment.Left,
     Font = Enum.Font.Gotham,
     TextSize = 9,
     TextColor3 = C.muted
 }, animCard)
 
-local animationInput = make("TextBox", {
+local nameInput = make("TextBox", {
     Position = UDim2.fromOffset(0, 46),
-    Size = UDim2.new(1, 0, 0, 34),
+    Size = UDim2.new(0.42, -5, 0, 32),
     BackgroundColor3 = C.panel2,
     Text = "",
-    PlaceholderText = "Animation ID (digits only)",
+    PlaceholderText = "Название",
     PlaceholderColor3 = C.muted,
     TextColor3 = C.text,
-    TextSize = 11,
+    TextSize = 10,
+    Font = Enum.Font.Gotham,
+    ClearTextOnFocus = false
+}, animCard)
+corner(nameInput, 8)
+outline(nameInput, C.stroke, 0.4)
+
+local animationInput = make("TextBox", {
+    Position = UDim2.new(0.42, 5, 0, 46),
+    Size = UDim2.new(0.58, -5, 0, 32),
+    BackgroundColor3 = C.panel2,
+    Text = "",
+    PlaceholderText = "Animation ID",
+    PlaceholderColor3 = C.muted,
+    TextColor3 = C.text,
+    TextSize = 10,
     Font = Enum.Font.Gotham,
     ClearTextOnFocus = false
 }, animCard)
@@ -728,17 +743,20 @@ corner(animationInput, 8)
 outline(animationInput, C.stroke, 0.4)
 
 local animationStatus = make("TextLabel", {
-    Position = UDim2.fromOffset(0, 84),
+    Position = UDim2.fromOffset(0, 82),
     Size = UDim2.new(1, 0, 0, 17),
     BackgroundTransparency = 1,
-    Text = "Status: waiting for an animation ID",
+    Text = "Список пуст — добавь название и ID.",
     TextXAlignment = Enum.TextXAlignment.Left,
     Font = Enum.Font.Gotham,
     TextSize = 9,
     TextColor3 = C.muted
 }, animCard)
 
+local savedAnimations = {}
 local currentTrack
+local loopEnabled = true
+
 local function stopCurrentAnimation()
     if currentTrack then
         pcall(function() currentTrack:Stop(0.2) end)
@@ -746,22 +764,25 @@ local function stopCurrentAnimation()
     end
 end
 
-local playButton = makeActionButton(animCard, "Play", 0.48, 0, function()
-    local id = animationInput.Text:match("%d+")
+local function playAnimationById(id)
+    id = tostring(id or ""):match("%d+")
     if not id then
-        animationStatus.Text = "Enter a numeric animation asset ID"
-        return
+        animationStatus.Text = "Укажи числовой Animation ID."
+        return false
     end
+
     local character = player.Character
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
     if not humanoid then
-        animationStatus.Text = "Character is not ready"
-        return
+        animationStatus.Text = "Персонаж ещё не загружен."
+        return false
     end
+
     local animator = humanoid:FindFirstChildOfClass("Animator")
     if not animator then
         animator = make("Animator", {}, humanoid)
     end
+
     stopCurrentAnimation()
     local animation = make("Animation", {
         Name = "MM2CustomAnimation",
@@ -770,25 +791,188 @@ local playButton = makeActionButton(animCard, "Play", 0.48, 0, function()
     local ok, result = pcall(function()
         local track = animator:LoadAnimation(animation)
         track.Priority = Enum.AnimationPriority.Action
-        track.Looped = true
+        track.Looped = loopEnabled
         track:Play(0.2)
         return track
     end)
     animation:Destroy()
-    if ok then
-        currentTrack = result
-        animationStatus.Text = "Playing animation " .. id
-    else
-        animationStatus.Text = "Could not load: check ID and asset permissions"
-    end
-end)
-playButton.Position = UDim2.new(0, 0, 0, 119)
 
-local stopButton = makeActionButton(animCard, "Stop", 0.48, 0, function()
-    stopCurrentAnimation()
-    animationStatus.Text = "Animation stopped"
+    if not ok then
+        animationStatus.Text = "Не удалось загрузить ID — проверь доступ к анимации."
+        return false
+    end
+
+    currentTrack = result
+    animationStatus.Text = "Воспроизводится ID: " .. id
+    return true
+end
+
+local searchInput = make("TextBox", {
+    Position = UDim2.fromOffset(0, 105),
+    Size = UDim2.new(1, 0, 0, 30),
+    BackgroundColor3 = C.panel2,
+    Text = "",
+    PlaceholderText = "Поиск по названию или ID...",
+    PlaceholderColor3 = C.muted,
+    TextColor3 = C.text,
+    TextSize = 10,
+    Font = Enum.Font.Gotham,
+    ClearTextOnFocus = false
+}, animCard)
+corner(searchInput, 8)
+outline(searchInput, C.stroke, 0.4)
+
+local animationList = make("ScrollingFrame", {
+    Name = "AnimationList",
+    Position = UDim2.fromOffset(0, 143),
+    Size = UDim2.new(1, 0, 0, 210),
+    BackgroundColor3 = C.panel2,
+    BorderSizePixel = 0,
+    ScrollBarThickness = 3,
+    ScrollBarImageColor3 = C.blue,
+    CanvasSize = UDim2.new(0, 0, 0, 0),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y
+}, animCard)
+corner(animationList, 8)
+padding(animationList, 7)
+local animationListLayout = make("UIListLayout", {
+    Padding = UDim.new(0, 5),
+    SortOrder = Enum.SortOrder.LayoutOrder
+}, animationList)
+
+local function refreshAnimationList()
+    for _, child in ipairs(animationList:GetChildren()) do
+        if child:IsA("Frame") then child:Destroy() end
+    end
+
+    local query = searchInput.Text:lower()
+    local shown = 0
+    for index, item in ipairs(savedAnimations) do
+        local matches = query == ""
+            or item.name:lower():find(query, 1, true)
+            or item.id:find(query, 1, true)
+
+        if matches then
+            shown += 1
+            local row = make("Frame", {
+                Name = "Animation_" .. index,
+                Size = UDim2.new(1, -2, 0, 34),
+                BackgroundColor3 = C.panel,
+                BorderSizePixel = 0,
+                LayoutOrder = index
+            }, animationList)
+            corner(row, 7)
+
+            make("TextLabel", {
+                Position = UDim2.fromOffset(8, 0),
+                Size = UDim2.new(1, -126, 1, 0),
+                BackgroundTransparency = 1,
+                Text = item.name .. "  ·  " .. item.id,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                Font = Enum.Font.GothamMedium,
+                TextSize = 9,
+                TextColor3 = C.text
+            }, row)
+
+            local play = make("TextButton", {
+                Position = UDim2.new(1, -112, 0, 4),
+                Size = UDim2.fromOffset(34, 26),
+                BackgroundColor3 = C.blue,
+                Text = "▶",
+                TextColor3 = Color3.new(1, 1, 1),
+                TextSize = 10,
+                Font = Enum.Font.GothamBold,
+                AutoButtonColor = false
+            }, row)
+            corner(play, 6)
+            play.MouseButton1Click:Connect(function()
+                playAnimationById(item.id)
+            end)
+
+            local favorite = make("TextButton", {
+                Position = UDim2.new(1, -73, 0, 4),
+                Size = UDim2.fromOffset(30, 26),
+                BackgroundColor3 = C.panel2,
+                Text = item.favorite and "★" or "☆",
+                TextColor3 = Color3.fromRGB(255, 207, 105),
+                TextSize = 14,
+                Font = Enum.Font.GothamBold,
+                AutoButtonColor = false
+            }, row)
+            corner(favorite, 6)
+            favorite.MouseButton1Click:Connect(function()
+                item.favorite = not item.favorite
+                refreshAnimationList()
+            end)
+
+            local remove = make("TextButton", {
+                Position = UDim2.new(1, -37, 0, 4),
+                Size = UDim2.fromOffset(30, 26),
+                BackgroundColor3 = Color3.fromRGB(65, 38, 51),
+                Text = "×",
+                TextColor3 = Color3.fromRGB(255, 145, 165),
+                TextSize = 15,
+                Font = Enum.Font.GothamBold,
+                AutoButtonColor = false
+            }, row)
+            corner(remove, 6)
+            remove.MouseButton1Click:Connect(function()
+                table.remove(savedAnimations, index)
+                refreshAnimationList()
+                animationStatus.Text = "Анимация удалена из списка."
+            end)
+        end
+    end
+
+    if shown == 0 then
+        local empty = make("TextLabel", {
+            Size = UDim2.new(1, -4, 0, 34),
+            BackgroundTransparency = 1,
+            Text = query == "" and "Пока нет сохранённых анимаций." or "Совпадений не найдено.",
+            TextColor3 = C.muted,
+            Font = Enum.Font.Gotham,
+            TextSize = 9
+        }, animationList)
+    end
+end
+
+local addAnimationButton = makeActionButton(animCard, "Добавить в каталог", 0.64, 0, function()
+    local id = animationInput.Text:match("^%s*(%d+)%s*$")
+    local name = nameInput.Text:gsub("^%s+", ""):gsub("%s+$", "")
+    if not id or name == "" then
+        animationStatus.Text = "Заполни название и числовой ID."
+        return
+    end
+    for _, item in ipairs(savedAnimations) do
+        if item.id == id then
+            animationStatus.Text = "Этот ID уже есть в каталоге."
+            return
+        end
+    end
+    table.insert(savedAnimations, {name = name, id = id, favorite = false})
+    nameInput.Text = ""
+    animationInput.Text = ""
+    refreshAnimationList()
+    animationStatus.Text = "Добавлено: " .. name
 end)
-stopButton.Position = UDim2.new(0.52, 0, 0, 119)
+addAnimationButton.Position = UDim2.new(0, 0, 0, 365)
+
+local loopButton = makeActionButton(animCard, "Повтор: ВКЛ", 0.32, 0, function()
+    loopEnabled = not loopEnabled
+    loopButton.Text = loopEnabled and "Повтор: ВКЛ" or "Повтор: ВЫКЛ"
+    if currentTrack then currentTrack.Looped = loopEnabled end
+end)
+loopButton.Position = UDim2.new(0.68, 0, 0, 365)
+
+local stopButton = makeActionButton(animCard, "Остановить воспроизведение", 1, 0, function()
+    stopCurrentAnimation()
+    animationStatus.Text = "Воспроизведение остановлено."
+end)
+stopButton.Position = UDim2.new(0, 0, 0, 403)
+
+searchInput:GetPropertyChangedSignal("Text"):Connect(refreshAnimationList)
+refreshAnimationList()
 
 player.CharacterAdded:Connect(function()
     clearWings()
