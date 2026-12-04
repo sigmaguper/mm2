@@ -192,7 +192,7 @@ make("TextLabel", {
 
 local nav = make("Frame", {
     Position = UDim2.fromOffset(10, 48),
-    Size = UDim2.new(1, -20, 0, 180),
+    Size = UDim2.new(1, -20, 0, 235),
     BackgroundTransparency = 1
 }, sidebar)
 make("UIListLayout", {Padding = UDim.new(0, 7), SortOrder = Enum.SortOrder.LayoutOrder}, nav)
@@ -632,7 +632,8 @@ local wingStatus = make("TextLabel", {
     TextColor3 = C.muted
 }, wingCard)
 
-local wingToggle = makeActionButton(wingCard, "Enable wings", 0, 112, function()
+local wingToggle, flapToggle
+wingToggle = makeActionButton(wingCard, "Enable wings", 0, 112, function()
     if wingEnabled then
         setWings(false)
         wingStatus.Text = "Wings: OFF"
@@ -645,7 +646,7 @@ local wingToggle = makeActionButton(wingCard, "Enable wings", 0, 112, function()
 end)
 wingToggle.Position = UDim2.new(0, 0, 0, 91)
 
-local flapToggle = makeActionButton(wingCard, "Start flapping", 0, 112, function()
+flapToggle = makeActionButton(wingCard, "Start flapping", 0, 112, function()
     if not wingEnabled then
         wingStatus.Text = "Enable wings first"
         return
